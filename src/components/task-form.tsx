@@ -69,6 +69,8 @@ export function TaskForm({ task, categories, defaultDate, onSuccess }: TaskFormP
     if (recurrence) formData.set('recurrence', recurrence)
     else formData.delete('recurrence')
 
+    if (formData.get('category_id') === 'none') formData.delete('category_id')
+
     startTransition(async () => {
       if (task) {
         await updateTask(task.id, formData)
@@ -131,12 +133,12 @@ export function TaskForm({ task, categories, defaultDate, onSuccess }: TaskFormP
 
       <div className="space-y-2">
         <Label>Categoria</Label>
-        <Select name="category_id" defaultValue={task?.category_id ?? ''}>
+        <Select name="category_id" defaultValue={task?.category_id ?? 'none'}>
           <SelectTrigger>
             <SelectValue placeholder="Sem categoria" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Sem categoria</SelectItem>
+            <SelectItem value="none">Sem categoria</SelectItem>
             {categories.map(cat => (
               <SelectItem key={cat.id} value={cat.id}>
                 <span className="flex items-center gap-2">
