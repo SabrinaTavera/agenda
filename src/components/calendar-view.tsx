@@ -27,6 +27,7 @@ export function CalendarView({ categories }: CalendarViewProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date())
   const [tasks, setTasks] = useState<Task[]>([])
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [dayModalDate, setDayModalDate] = useState<string | null>(null)
   const [newTaskDate, setNewTaskDate] = useState<string | null>(null)
   const [newTaskOpen, setNewTaskOpen] = useState(false)
 
@@ -169,9 +170,12 @@ export function CalendarView({ categories }: CalendarViewProps) {
                     </div>
                   ))}
                   {dayTasks.length > 3 && (
-                    <div className="text-xs text-muted-foreground px-1">
+                    <button
+                      className="text-xs text-primary hover:underline px-1 font-medium w-full text-left"
+                      onClick={e => { e.stopPropagation(); setDayModalDate(dateStr) }}
+                    >
                       +{dayTasks.length - 3} mais
-                    </div>
+                    </button>
                   )}
                 </div>
               </div>
@@ -206,6 +210,36 @@ export function CalendarView({ categories }: CalendarViewProps) {
           )}
         </div>
       )}
+
+      {/* Modal de detalhe do dia ("+N mais") */}
+      <Dialog open={!!dayModalDate} onOpenChange={open => !open && setDayModalDate(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {dayModalDate && format(new Date(dayModalDate + 'T12:00:00'), "EEEE, d 'de' MMMM", { locale: ptBR })}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+            {dayModalDate && tasks
+              .filter(t => {
+                if (t.task_date === dayModalDate) return true
+                const d = new Date(dayModalDate + 'T12:00:00')
+                if (t.recurrence && t.task_date) return occursOnDate(t.task_date, t.recurrence, d)
+                return false
+              })
+              .map(task => (
+                <TaskCard key={task.id} task={task} categories={categories} />
+              ))
+            }
+          </div>
+          <div className="flex justify-end pt-2 border-t">
+            <Button size="sm" variant="outline" className="gap-2" onClick={() => { setDayModalDate(null); handleNewTask(dayModalDate!) }}>
+              <Plus size={14} />
+              Adicionar tarefa
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog nova tarefa */}
       <Dialog open={newTaskOpen} onOpenChange={setNewTaskOpen}>
