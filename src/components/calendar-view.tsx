@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { TaskForm } from '@/components/task-form'
 import { TaskCard } from '@/components/task-card'
 import { createClient } from '@/lib/supabase/client'
+import { occursOnDate } from '@/lib/recurrence'
 import type { Database } from '@/lib/supabase/database.types'
 
 type Task = Database['public']['Tables']['tasks']['Row'] & {
@@ -34,14 +35,23 @@ export function CalendarView({ categories }: CalendarViewProps) {
     const start = format(startOfMonth(date), 'yyyy-MM-dd')
     const end = format(endOfMonth(date), 'yyyy-MM-dd')
 
-    const { data } = await supabase
-      .from('tasks')
-      .select('*, categories(id, name, color, icon)')
-      .gte('task_date', start)
-      .lte('task_date', end)
-      .order('created_at')
+    // Busca tarefas do mes + tarefas recorrentes que começaram antes
+    const [{ data: monthTasks }, { data: recurringTasks }] = await Promise.all([
+      supabase
+        .from('tasks')
+        .select('*, categories(id, name, color, icon)')
+        .gte('task_date', start)
+        .lte('task_date', end)
+        .order('created_at'),
+      supabase
+        .from('tasks')
+        .select('*, categories(id, name, color, icon)')
+        .not('recurrence', 'is', null)
+        .lt('task_date', start)
+        .order('created_at'),
+    ])
 
-    setTasks((data as Task[]) ?? [])
+    setTasks([...((monthTasks as Task[]) ?? []), ...((recurringTasks as Task[]) ?? [])])
   }
 
   useEffect(() => {
@@ -57,7 +67,11 @@ export function CalendarView({ categories }: CalendarViewProps) {
 
   function getTasksForDay(date: Date): Task[] {
     const dateStr = format(date, 'yyyy-MM-dd')
-    return tasks.filter(t => t.task_date === dateStr)
+    return tasks.filter(t => {
+      if (t.task_date === dateStr) return true
+      if (t.recurrence && t.task_date) return occursOnDate(t.task_date, t.recurrence, date)
+      return false
+    })
   }
 
   function handleDayClick(date: Date) {
@@ -70,7 +84,12 @@ export function CalendarView({ categories }: CalendarViewProps) {
   }
 
   const selectedTasks = selectedDate
-    ? tasks.filter(t => t.task_date === selectedDate)
+    ? tasks.filter(t => {
+        if (t.task_date === selectedDate) return true
+        const d = new Date(selectedDate + 'T12:00:00')
+        if (t.recurrence && t.task_date) return occursOnDate(t.task_date, t.recurrence, d)
+        return false
+      })
     : []
 
   return (

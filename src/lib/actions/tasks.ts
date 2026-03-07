@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type { Database, TaskStatus, Recurrence } from '@/lib/supabase/database.types'
+import { occursOnDate } from '@/lib/recurrence'
 
 export type TaskWithCategory = Database['public']['Tables']['tasks']['Row'] & {
   categories?: { id: string; name: string; color: string; icon: string | null } | null
@@ -18,13 +19,44 @@ export async function getTasks(filters?: {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return []
 
+  // Quando filtra por data, busca tarefas da data exata + tarefas recorrentes
+  if (filters?.date) {
+    const targetDate = new Date(filters.date + 'T12:00:00')
+
+    const [{ data: exactTasks }, { data: recurringTasks }] = await Promise.all([
+      supabase
+        .from('tasks')
+        .select('*, categories(id, name, color, icon)')
+        .eq('user_id', user.id)
+        .eq('task_date', filters.date)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('tasks')
+        .select('*, categories(id, name, color, icon)')
+        .eq('user_id', user.id)
+        .not('recurrence', 'is', null)
+        .lte('task_date', filters.date)
+        .order('created_at', { ascending: false }),
+    ])
+
+    const exact = (exactTasks ?? []) as TaskWithCategory[]
+    const exactIds = new Set(exact.map(t => t.id))
+
+    const recurring = ((recurringTasks ?? []) as TaskWithCategory[]).filter(task => {
+      if (exactIds.has(task.id)) return false
+      if (!task.recurrence || !task.task_date) return false
+      return occursOnDate(task.task_date, task.recurrence, targetDate)
+    })
+
+    return [...exact, ...recurring]
+  }
+
   let query = supabase
     .from('tasks')
     .select('*, categories(id, name, color, icon)')
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
 
-  if (filters?.date) query = query.eq('task_date', filters.date)
   if (filters?.no_date) query = query.is('task_date', null)
   if (filters?.status) query = query.eq('status', filters.status)
   if (filters?.category_id) query = query.eq('category_id', filters.category_id)
